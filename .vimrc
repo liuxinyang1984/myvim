@@ -17,6 +17,8 @@ set tabstop=4			"设置一个TAB为4个空格
 set shiftwidth=4
 set expandtab
 set wildmenu
+set colorcolumn=80
+highlight ColorColumn ctermbg=lightgrey guibg=lightgre
 "<plug>TableModeToggle                 "开启动态表格 
 
 let mapleader="\<space>"    "设置Leader为空格
@@ -54,6 +56,7 @@ if (empty($TMUX))
     set termguicolors
   endif
 endif
+set guicursor=n-v-c:block-Cursor
 
 """""""""""""""""""""""""
 "       fcitx设置       "
@@ -133,8 +136,9 @@ map wk      <c-w>k
 map <a-l>   <c-w>l
 map wl      <c-w>l
 
-nnoremap <Leader>cmd :below split<CR>:resize 8<CR>:terminal<CR>:set nonumber<CR>
-autocmd TermOpen * tnoremap <Leader>cmd <C-\><C-n>:q<CR>
+" 禁用,已使用toggleterm插件
+" nnoremap <Leader>cmd :below split<CR>:resize 8<CR>:terminal<CR>:set nonumber<CR>
+" autocmd TermOpen * tnoremap <Leader>cmd <C-\><C-n>:q<CR>
 
 
 map sl      :set splitright<CR>:vsplit<CR>
@@ -144,10 +148,26 @@ map sk      :set nosplitbelow<CR>:split<CR>
 
 iab ddd <c-r>=strftime("%Y-%m-%d")<cr>
 iab dddd <c-r>=strftime("%Y-%m-%d %H:%M:%S")<cr>
-iab aude @author<tab>Mr.Cookie<cr>@date<tab>
+" iab aude <c-r>r= @author<tab>Mr.Cookie<cr>@date<tab>strftime("%Y-%m-%d")<cr>
+" iab <expr> addd "@author\tMr.Cookie\<CR>@date\t" . strftime("%Y-%m-%d") . "\<cr>/\<cr>"
+inoreabbrev addd <C-r>=printf("@author\tMr.Cookie\n@date\t%s\n/\n", strftime("%Y-%m-%d"))<CR>
+
+" iab <expr> aude printf("@author\t%s\n@date\t%s", "Mr.Cookie", strftime("%Y-%m-%d"))
+
 "MarkDown Preview 配置
-let g:mkdp_path_to_chrome="qutebrowser"
-"let g:mkdp_path_to_chrome="google-chrome-stable --new-window --app="
+" let g:mkdp_path_to_chrome="qutebrowser"
+" let g:mkdp_path_to_chrome="google-chrome-stable --app="
+" let g:mkdp_browser = 'google-chrome-stable --app='
+
+" let $MARKDOWN_COMPOSER_BROWSER = 'qutebrowser'
+" nnoremap <F7> :MarkdownComposerStart<CR>
+
+let g:mkdp_browserfunc = 'OpenMarkdownPreviewApp'
+function! OpenMarkdownPreviewApp(url)
+    " 移除 echom 调试语句，保留核心功能
+    call jobstart(['sh', '-c', 'google-chrome-stable --app=' . shellescape(a:url) . ' &'], {'detach': v:true})
+endfunction
+
 "let g:mkdp_path_to_chrome="vimb"
 let g:mkdp_auto_close=0
 let g:mkdt_auto_astar=1
@@ -172,6 +192,10 @@ let g:aireline_powerline_fonts =1
 "TableModeToggle 开关表格模式
 noremap <LEADER>tm :TableModeToggle<CR>
 noremap <LEADER>tr :TableModeRealign<CR>
+" 有时候会coc-explorer会误触发
+" unmap <Plug>(table-mode-tableize)
+autocmd VimEnter * unmap <Space>tt
+noremap <LEADER>ti :TableModeTableize<CR>
 
 
 
@@ -190,9 +214,9 @@ Plug 'vim-airline/vim-airline'
 Plug 'vim-airline/vim-airline-themes'
 "Plug 'scrooloose/nerdtree'
 
-
 "MakeDown
 Plug 'iamcco/markdown-preview.vim'
+" Plug 'euclio/vim-markdown-composer'
 "Plug 'instant-markdown/vim-instant-markdown'        "测试新版MD预览
 Plug 'joker1007/vim-markdown-quote-syntax'
 
@@ -228,7 +252,15 @@ Plug 'kevinhwang91/rnvimr'
 "快速注释
 Plug 'scrooloose/nerdcommenter' 
 
+"VUE
+Plug 'posva/vim-vue' 
+
+" Ai助手
+" Plug 'github/copilot.vim'
+Plug 'akinsho/toggleterm.nvim', { 'tag' : '*' }
+
 call plug#end()
+
 
 
 """""""""""""""""""""""""
@@ -345,7 +377,7 @@ endfunction
 inoremap <silent><expr> <cr> pumvisible() ? coc#_select_confirm()
                               \: "\<C-g>u\<CR>\<c-r>=coc#on_enter()\<CR>"
 "查找上一个或者下一个错误
-nmap <silent> <leader>j <Plug>(coc-diagnostic-prev)
+nmap <silent> <leader>j <Plug>(oc-diagnostic-prev)
 nmap <silent> <leader>k <Plug>(coc-diagnostic-next)
 
 """"""""""""
@@ -407,6 +439,52 @@ let g:rnvimr_layout = { 'relative': 'editor',
 let g:rnvimr_presets = [{'width': 1.0, 'height': 1.0}]
 
 
+" toggleterm配置
+" lua << EOF
+" require("toggleterm").setup{
+  " size = 12,
+  " open_mapping = [[<c-\>]],
+  " direction = 'horizontal',
+  " shade_terminals = true,
+" }
+" EOF
+
+lua << EOF
+require("toggleterm").setup{
+  open_mapping = [[<c-\>]],
+  direction = 'float',
+  float_opts = {
+    border = "curved",        -- 圆角边框（好看）
+    width = math.floor(vim.o.columns * 0.7),
+    height = math.floor(vim.o.lines * 0.7),
+  }
+}
+EOF
+
+" 自动识别解释器并运行当前文件
+function! RunCurrentFile()
+  let l:file = expand("%:p")
+  let l:ext = expand("%:e")     " 文件扩展名
+
+  if l:ext ==# 'py'
+    let l:cmd = 'python3 ' . l:file
+  elseif l:ext ==# 'sh'
+    let l:cmd = 'bash ' . l:file
+  elseif l:ext ==# 'php'
+    let l:cmd = 'php ' . l:file
+  else
+    echo "不支持当前文件类型: " . l:ext
+    return
+  endif
+
+  " 保存并执行
+  write
+  execute 'lua require("toggleterm").exec("' . l:cmd . '")'
+endfunction
+
+" 按下 F5 运行
+nnoremap <C-]> :call RunCurrentFile()<CR>
+
 
 " 使用 Lua 配置 prettier.nvim
 " lua << EOF
@@ -437,3 +515,12 @@ let g:rnvimr_presets = [{'width': 1.0, 'height': 1.0}]
 " })
 " EOF
 "
+
+
+
+" let g:copilot_no_tab_map = v:true
+" " 禁用默认的 Copilot 快捷键 Ctrl+Space
+" let g:copilot_no_tab_map = v:true
+"
+" " 自定义新的快捷键，例如 Ctrl+Shift+Space
+" inoremap <silent> <C-S-Space> <Cmd>Copilot<CR>
